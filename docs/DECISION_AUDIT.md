@@ -1,0 +1,27 @@
+# Decision audit (Stage 1 draft)
+
+Status key: TESTED = covered by `tests/test_decision_rules.py`; TODO = to examine in Stage 3.
+
+| # | Rule (src/fullness.py) | Verdict | Evidence / change planned |
+|---|---|---|---|
+| 1 | Full = every row 1-60 filled | KEEP, add confidence | TESTED: a gap at row 37 is not full. Hard-coded 60 -> `total_moves` from preset (Stage 2). |
+| 2 | Full + shorter partner on same page => continuation | KEEP | TESTED. Both-full is correctly left undecided. TODO: report "continuation missing" if next page absent. |
+| 3 | Equal last move below 60 settles markings | KEEP, one exception | Logic confirmed by the user: equal and not full means no forward continuation. DONE: pairs ending at move 5 or fewer (`NEARLY_EMPTY_MAX_MOVE`) are no longer settled silently; they get the nearly-empty confirmation. Grid-quality failures were already excluded by the status/low_quality checks. |
+| 4 | A non-full two-sheet page right after another non-full page stands alone | KEEP as firm rule, loosened | Logic confirmed: previous page has nothing to continue from, this page has nothing to continue onto. DONE: next page no longer required. Confirmed board numbers already override it: `rcf_group_model.py` ignores `standalone_board` on a sheet with a confirmed pin, covered by `test_manual_numbering_overrides_automatic_standalone_page_hint` (B09 R1 case). Stage 3 added confidence gating. |
+| 5 | Grouping solver (board_groups.py) | TODO | Needs 300-board timing + guard; LIMIT=6 becomes config. |
+| 6 | Tie-break between valid groupings | TODO | Surface "N equally valid groupings" in UI. |
+| 7 | Board number vs pairing range/direction | TODO | |
+| 8 | Lone short sheet is not Single | VERIFIED | `segment_pdf` already gives a one-sheet group with no evidence a high cost and the issue 'possible missing player sheet'; only an explicit Single mark makes a one-sheet board. |
+| 9 | Orientation ambiguity | TODO | Require score margin, else 4-way review. |
+| 10 | Cache invalidation by input hash | TODO | |
+
+## Baseline (Stage 1)
+- 184 existing tests pass (Python 3.14, PySide6 6.12 since 6.8.3 has no 3.14 wheel).
+- Fullness measurement is slow: ~270 ms (full sheet) to ~480 ms (30-move sheet) per sheet on synthetic input. This is the first speed target for Stage 2/4.
+
+## Stage 3 findings
+- Automatic decisions (`paired_page_move_gap`, `equal_page_moves`, `three_nonfull_pages`) now store `automatic_rule`, `automatic_confidence` and `automatic_reasons` on the sheet. Confidence = how far the closest row's ink density is from the filled/empty threshold (`src/auto_decisions.py`).
+- A rule is not applied when its confidence is below `AUTO_MIN_CONFIDENCE` (0.25); that sheet stays in review. Explicit user edits clear the stored decision.
+- FINDING: rule 3 (equal last move) rarely changes anything on the normal path. A sheet counts as full only when all 60 rows are filled, so a sheet ending below 60 is already auto-reviewed as "not full". The rule only matters for sheets that are not otherwise auto-reviewed (for example low-quality ones). Kept, but do not expect it to cut reviews.
+- Not done in Stage 3: tie reporting in the UI, board-number range check against the pairing list (the pairing check exists in `desktop_review.py`, unverified for every path), bulk "accept above X%" and grid number entry (these are UI work, planned with the web frontend).
+- `scripts/review_stats.py <run folder>` prints unreviewed sheets and prompts per 100 sheets plus the automatic-decision split. No real run is in the repo, so no before/after numbers yet.
