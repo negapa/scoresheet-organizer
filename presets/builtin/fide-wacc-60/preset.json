@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "id": "fide-wacc-60",
+  "name": "FIDE World Amateur Championship 2026, 60 moves",
+  "engine": "table",
+  "revision": 2,
+  "builtin": true,
+  "page": {
+    "sheets_per_page": 1,
+    "arrangement": "single"
+  },
+  "canonical": {
+    "width": 1000,
+    "height": 1400
+  },
+  "grid": {
+    "total_moves": 60,
+    "continuation_first_move": 61,
+    "blocks": [
+      {
+        "first_move": 1,
+        "rows": 20
+      },
+      {
+        "first_move": 21,
+        "rows": 20
+      },
+      {
+        "first_move": 41,
+        "rows": 20
+      }
+    ]
+  },
+  "orientation": {
+    "method": "template",
+    "min_score": 0.45,
+    "tie_margin": 0.08,
+    "templates": [
+      {
+        "asset": "template.png",
+        "color_hint": "any",
+        "search_box": [
+          -0.2339,
+          -0.3633,
+          0.8941,
+          -0.1468
+        ],
+        "width_px": 397.46,
+        "height_px": 101.74,
+        "page_width_fraction": 0.6282
+      }
+    ]
+  },
+  "board_number": {
+    "location": "header_region",
+    "box": [
+      0.81872,
+      0.16423,
+      0.93729,
+      0.20168
+    ],
+    "ink": "handwritten_digits",
+    "expected_range": [
+      1,
+      999
+    ]
+  },
+  "engine_params": {
+    "filled_header_cells": true,
+    "vertical_padding_pct": 9.0,
+    "horizontal_padding_pct": 3.0,
+    "move_start_fraction": 0.0351,
+    "header_separators": 0,
+    "header_window": [
+      0.02,
+      0.0951
+    ],
+    "header_contrast": -1.0,
+    "aspect": [
+      0.6,
+      1.25
+    ],
+    "paper_bounds": [
+      [
+        -0.04174000024795532,
+        -0.33171001076698303
+      ],
+      [
+        1.0144799947738647,
+        -0.33171001076698303
+      ],
+      [
+        1.0144799947738647,
+        1.1354399919509888
+      ],
+      [
+        -0.04174000024795532,
+        1.1354399919509888
+      ]
+    ],
+    "board_cell": {
+      "relative_to": "header_box",
+      "box": [
+        0.846,
+        0.0,
+        1.0,
+        0.37
+      ]
+    }
+  },
+  "match_signature": {},
+  "notes": "Single sheet per page. The three solid Black column-title cells anchor the move grid and its orientation, with logos and row patterns as fallbacks. The board number is the topmost ruled cell above the rightmost Black column (TABLE NO.)."
+}

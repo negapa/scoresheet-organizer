@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "id": "rcf-60",
+  "name": "RCF (Russian Chess Federation), 60 moves",
+  "engine": "table",
+  "revision": 1,
+  "page": {"sheets_per_page": 2, "arrangement": "side_by_side"},
+  "canonical": {"width": 1000, "height": 1400},
+  "grid": {
+    "total_moves": 60,
+    "continuation_first_move": 61,
+    "blocks": [
+      {"first_move": 1, "rows": 20},
+      {"first_move": 21, "rows": 20},
+      {"first_move": 41, "rows": 20}
+    ]
+  },
+  "orientation": {
+    "method": "template",
+    "min_score": 0.62,
+    "tie_margin": 0.08,
+    "templates": [{"asset": "knight.png", "color_hint": "red_blue"}]
+  },
+  "board_number": {
+    "location": "header_region",
+    "box": [0.0, 0.0, 1.0, 0.2],
+    "ink": "handwritten_digits",
+    "expected_range": [1, 999]
+  },
+  "engine_params": {"vertical_padding_pct": 9.0, "horizontal_padding_pct": 3.0, "move_start_fraction": 0.16, "board_area": "header"},
+  "match_signature": {"engine_evidence": "knight-color-template"},
+  "notes": "The board area is the whole header above the detected table; box is only a nominal fallback."
+}

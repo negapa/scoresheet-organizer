@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "asian-youth",
+  "name": "Asian Youth (notched form), 60 moves",
+  "engine": "notch",
+  "revision": 1,
+  "page": {"sheets_per_page": 2, "arrangement": "stacked"},
+  "canonical": {"width": 1000, "height": 1400},
+  "grid": {
+    "total_moves": 60,
+    "continuation_first_move": 61,
+    "blocks": [
+      {"first_move": 1, "rows": 20},
+      {"first_move": 21, "rows": 20},
+      {"first_move": 41, "rows": 20}
+    ]
+  },
+  "orientation": {"method": "table_asymmetry", "min_score": 0.5, "tie_margin": 0.08},
+  "board_number": {
+    "location": "header_region",
+    "box": [0.86, 0.0771428571, 0.998, 0.1242857143],
+    "ink": "handwritten_digits",
+    "expected_range": [1, 999]
+  },
+  "match_signature": {"engine_evidence": "notch-geometry"},
+  "notes": "Board box migrated from config/board_cell.json (860,108,998,174 on 1000x1400)."
+}
