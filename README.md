@@ -52,8 +52,8 @@ one named file per player and board.
    image, so all positions on a sheet type are stored in one fixed frame.
 6. **How full a sheet is.** The move table is warped into a regular grid, the printed lines are removed (line
    openings and `HoughLinesP`), and small specks are dropped with `connectedComponentsWithStats`. The ink left in each
-   move row decides whether the row is filled. Blurry scans (low variance of the Laplacian) are flagged. The
-   handwriting itself is never read: there is no OCR.
+   move row decides whether the row is filled. Blurry scans (low variance of the Laplacian) are flagged. The moves
+   and names themselves are never read: there is no OCR.
 7. **Automatic decisions.** Simple rules decide most pages, for example "one sheet is full and the other sheet on the
    same page ends earlier, so the shorter one continues the full one". Each decision has a confidence: how far each
    row's ink is from the threshold. Unsure pages go to the review.
@@ -70,7 +70,14 @@ one named file per player and board.
     encodes the images in grayscale or full colour.
 11. **Sheet types.** A sheet type (`presets/`) is a JSON file plus a logo image, with every position stored as a
     fraction of the upright sheet. The "Add a new sheet type" wizard learns a new form from one scanned page: it finds
-    the table automatically, and the user marks the logo and the board-number cell.
+    the table and the board-number box by itself, and the user marks the logo and checks what was found. To find the
+    box it reads every printed box above the moves on the sheets of the next pages and keeps the one whose numbers
+    change from sheet to sheet and mostly go up (the round and the date stay the same).
+12. **Reading the board number.** A small convolutional network written in NumPy (`src/board_reader`, trained on
+    MNIST and UCI pen digits) reads the handwritten number in each sheet's board cell. First the printed marks are
+    removed: all board cells of one PDF are lined up with `matchTemplate` and what they share (the label, the box
+    lines) is taken away. The reading never changes a board number; it is shown next to the expected board, and a sheet
+    whose reading is unsure or differs goes to the review.
 
 ## Built with
 
@@ -113,7 +120,8 @@ How to use the app: [docs/USER_GUIDE.md](docs/USER_GUIDE.md). Adding a sheet typ
 
 ## Limits
 
-- Names come from the pairings. Handwriting, notation and player names are never read.
+- Names come from the pairings. Notation and player names are never read; of the handwriting only the board number
+  is read, and only to check the order.
 - Whether a sheet is full is measured from the ink in each move row, not from the chess moves. Borderline sheets are left for you.
 - New sheet types must be rectangular, table-anchored forms with equal-length move columns.
 - One sheet type per detection run.

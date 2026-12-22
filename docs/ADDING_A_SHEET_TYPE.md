@@ -8,13 +8,18 @@ no code changes needed. What it learns is stored as a **sheet preset** (a small 
 
 1. Open **Sheet types → Add a new sheet type**.
 2. **Sample page:** give a PDF and a page number with a clear sheet on it, then turn the page until the header is at the top.
-3. **The move table:** click *Find it automatically* (or click the table's four corners). The app guesses the
+3. **The move table:** the app looks for it as soon as the step opens (*Find it automatically* looks again; or click
+   the table's four corners). With two sheets on a page it takes the larger table; click the other one to change. The app guesses the
    number of rows, columns of moves and header lines. The red and green lines drawn on the sheet must sit on the
    printed lines; fix a number if they do not.
 4. **Which way is up:** tick the box and draw a rectangle around a printed mark that is identical on every sheet
    (logo, form title). The app shows how strongly it recognises the mark upright versus turned. No logo? untick the
    box and the header line pattern is used.
-5. **Board number:** say whether it is above the table or inside a table cell and draw a box around it.
+5. **Board number:** the app looks for the box by itself when the step opens. It finds the sheets on this page and the
+   next ones (up to 12 pages; it needs at least 6 sheets), reads the handwriting in every printed box above the moves,
+   and picks the box whose numbers look like board numbers. It shows the box and what it read there, and says
+   "not sure" when another box came close. Check it; if it is wrong, say whether the number is above the table or
+   inside a table cell and draw a box around it. Sheets without a printed box for the board number always need a drawn box.
 6. **Test and save:** run the test on other pages of the same PDF. Every sheet must be found upright; the board
    number picture and the move count must look right. Then name it and save.
 

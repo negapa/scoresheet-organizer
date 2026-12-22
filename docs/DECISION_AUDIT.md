@@ -25,3 +25,27 @@ Status key: TESTED = covered by `tests/test_decision_rules.py`; TODO = to examin
 - FINDING: rule 3 (equal last move) rarely changes anything on the normal path. A sheet counts as full only when all 60 rows are filled, so a sheet ending below 60 is already auto-reviewed as "not full". The rule only matters for sheets that are not otherwise auto-reviewed (for example low-quality ones). Kept, but do not expect it to cut reviews.
 - Not done in Stage 3: tie reporting in the UI, board-number range check against the pairing list (the pairing check exists in `desktop_review.py`, unverified for every path), bulk "accept above X%" and grid number entry (these are UI work, planned with the web frontend).
 - `scripts/review_stats.py <run folder>` prints unreviewed sheets and prompts per 100 sheets plus the automatic-decision split. No real run is in the repo, so no before/after numbers yet.
+
+## Board numbers read from the board cell (2026-12-22)
+
+- Rule: the board reader (`src/board_reader`, `src/board_readings.py`) never sets or changes a board number. Its
+  reading is compared with the board the app expects (`board_guess.board_overview`). `agrees` (sure, same number)
+  needs nothing; `differs` (sure, another number), `unsure` (below `SURE` = 0.8) and `unread` (no number found)
+  make the sheet count as needing the person until the board is confirmed. Without pairings the reading is shown only.
+- Covered by `tests/test_board_reader.py`, `tests/test_board_readings.py`, the boards check in `tests/test_web_ops.py`
+  and `frontend/src/api.test.ts`.
+- `SURE` was chosen on build cells (WACC O2000 and W2000, AACC crops): at 0.8 the most sheets skip the review while
+  readings that agree with a board one or two off stayed at 1 of 575. Held-out result: see the README.
+
+## The board-number box found by the sheet-type wizard (2026-12-22)
+
+- Rule: the wizard proposes a box; the person always sees it and can draw another. `src/board_reader/find_cell.py`
+  scores every closed printed box above the first move row by its readings on 6 to 24 sheets: share of sheets with a
+  sure number from 1 to 999, times the mean of "steps of 0 to 3 from one sheet to the next" and "1 - share of the most
+  common number". A number on more than 60% of the sheets scores 0 (round, result). Sure = best score at least 0.25
+  and at least 1.5 times the second.
+- Chosen on WACC O2000 R3 and W2000 R2/R3 only. Held-out result (7 other WACC PDFs): see the README.
+- Known weak point, not yet fixed: it needs the PDF to be roughly in board order; scans in random order lose the
+  "steps" half of the score. In O1700 R3 the box found reached over two cells (y 231 to 329); why the line between them was not seen is not checked.
+- Covered by `tests/test_find_cell.py` and the wizard-message tests in `frontend/src/api.test.ts`. Tried once in the app
+  on WACC W2300 R2: table and board box found by themselves, the test step showed the board number in the box.
