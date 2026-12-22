@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { imageUrl, pageState, sheetsOnPage, sheetVersion, type BoardGuess, type PageState, type Review, type Sheet } from './api'
+import { boardNeedsUser, imageUrl, pageState, readingText, sheetsOnPage, sheetVersion, type BoardEntry, type BoardGuess, type PageState, type Review, type Sheet } from './api'
 import { GalleryThumbnail } from './GalleryThumbnail'
 
 const HEADER_ROW = 38
@@ -26,10 +26,27 @@ type Props = {
 }
 
 /** Border colour tells the story: green checked, amber needs you, blue continuation, purple single. */
-export function sheetTone(review: Review, pageKey: string, s: Sheet): Tone {
+export function sheetTone(review: Review, pageKey: string, s: Sheet, boards?: BoardGuess | null): Tone {
   if (s.single) return 'single'
   if (s.continuation || s.packet_parent || (s.first_move?.value === 61 && (s.first_move.status === 'manual' || (s.first_move.status === 'measured' && s.first_move.components?.length === 2)))) return 'continuation'
-  return !s.reviewed || s.continuation_review || review.inventory[pageKey] === false ? 'needs' : 'ok'
+  return !s.reviewed || s.continuation_review || review.inventory[pageKey] === false || boardNeedsUser(boards, s) ? 'needs' : 'ok'
+}
+
+/** What the board reader says about the cell, next to the expected number: a short word and a longer explanation. */
+const CHECK_TEXT: Record<string, [string, string]> = {
+  agrees: ['✓', 'It is the board the app expects.'],
+  differs: ['≠', 'It is not the board the app expects. Check the cell, then confirm the board.'],
+  unsure: ['?', 'The board reader is not sure of the number written in the cell. Check it, then confirm the board.'],
+  unread: ['?', 'The board reader found no clear number in the cell. Check it, then confirm the board.'],
+  no_expected: ['', 'No board is expected here yet (add the pairings to compare).'],
+  confirmed: ['', 'You confirmed this board number.'],
+}
+export function ReadingChip({ entry }: { entry?: BoardEntry }) {
+  if (!entry?.reading || !entry.check) return null
+  const [mark, why] = CHECK_TEXT[entry.check] ?? ['', '']
+  const r = entry.reading
+  const short = r.value == null ? 'no number' : `${r.value}${r.sure ? '' : '?'}`
+  return <span className={`reading check-${entry.check}`} title={`Board reader: ${readingText(r)}. ${why}`}>✎ {short}{mark && ` ${mark}`}</span>
 }
 
 const TONE_TEXT: Record<Tone | 'missing', string> = { ok: 'checked', needs: 'needs you', continuation: 'has continuation', single: 'single sheet', missing: 'no sheet found' }
@@ -125,9 +142,9 @@ export function Gallery(p: Props) {
 
   const counts = useMemo(() => {
     const c: Record<PageState, number> = { missing: 0, needs: 0, ok: 0 }
-    for (const k of order) c[pageState(p.review, k)]++
+    for (const k of order) c[pageState(p.review, k, p.boards)]++
     return c
-  }, [p.review, order])
+  }, [p.review, order, p.boards])
 
   const expectedFor = (pdf: string) => p.boards?.scopes.find(s => s.source === pdf)
   const totals = useMemo(() => {
@@ -203,7 +220,7 @@ export function Gallery(p: Props) {
             }
             const idx = order.indexOf(r.key)
             const page = p.review.pages[r.key]
-            const state = pageState(p.review, r.key)
+            const state = pageState(p.review, r.key, p.boards)
             const real = sheetsOnPage(p.review, r.key).filter(s => !s.empty)
             const active = idx === p.current
             const dropClass = drag?.over === r.key ? (drag.after ? ' drop-after' : ' drop-before') : ''
@@ -232,7 +249,7 @@ export function Gallery(p: Props) {
                       <span className="celllabel"><span className="tag">{TONE_ICON.missing}</span> no sheet</span>
                     </button>
                   ) : real.map((s, i) => {
-                    const tone = sheetTone(p.review, r.key, s)
+                    const tone = sheetTone(p.review, r.key, s, p.boards)
                     const guess = p.boards?.sheets[s.id]
                     const pin = s.board_pin ?? s.board_override
                     const board = pin ?? guess?.board ?? null
@@ -251,6 +268,7 @@ export function Gallery(p: Props) {
                           <span className={`boardno${sure ? ' sure' : ''}`} title={board == null ? 'No board number expected here yet' : sure ? 'Board number you confirmed' : 'Board number the app expects here. Compare it with the number written on the sheet.'}>
                             {board != null ? `${sure ? '' : '≈ '}Board ${board}` : 'Board ?'}
                           </span>
+                          <ReadingChip entry={guess} />
                           <span className={`tag tone-${tone}`} title={TONE_TEXT[tone]}>{TONE_ICON[tone]}</span>
                         </span>
                       </button>

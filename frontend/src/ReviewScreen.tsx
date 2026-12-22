@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { api, imageUrl, pageLabel, pageNeedsUser, pagesInScope, sheetVersion, sheetsOnPage, type BoardGuess, type Review, type Sheet } from './api'
+import { api, boardNeedsUser, imageUrl, pageLabel, pageNeedsUser, pagesInScope, readingText, sheetVersion, sheetsOnPage, type BoardEntry, type BoardGuess, type Review, type Sheet } from './api'
 import { DrawPanel, type Tool } from './DrawPanel'
 import { Gallery, type GalleryAction } from './Gallery'
 import { Neighbours } from './Neighbours'
@@ -19,7 +19,9 @@ export function ReviewScreen({ run, report, onNext }: Props) {
   const [board, setBoard] = useState('')
   const [tool, setTool] = useState<Tool | null>(null)
   const [insertBefore, setInsertBefore] = useState(false)
-  const [boards, setBoards] = useState<BoardGuess | null>(null)
+  const [boards, setBoardsState] = useState<BoardGuess | null>(null)
+  const boardsRef = useRef<BoardGuess | null>(null)
+  const setBoards = useCallback((b: BoardGuess | null) => { boardsRef.current = b; setBoardsState(b) }, [])
   const [linksOpen, setLinksOpen] = useState(false)
   const [links, setLinks] = useState<Record<string, string>>(loadLinks)
   const [showNear, setShowNear] = useState(() => { try { return localStorage.getItem('sso-near') === 'on' } catch { return false } })
@@ -36,13 +38,14 @@ export function ReviewScreen({ run, report, onNext }: Props) {
 
   // Expected board numbers come from the pairings. If links are known but no pairings were loaded yet, fetch them once,
   // so the first detection already shows a guessed number on every sheet.
-  const refreshBoards = useCallback(() => api.boards(run).then(setBoards).catch(() => undefined), [run])
+  const refreshBoards = useCallback(() => api.boards(run).then(setBoards).catch(() => undefined), [run, setBoards])
   useEffect(() => {
     let stop = false
     ;(async () => {
       const first = await api.boards(run).catch(() => null)
       if (stop || !first) return
-      if (first.available) { setBoards(first); return }
+      setBoards(first)       // without pairings it still holds what the board reader read
+      if (first.available) return
       const links = loadLinks()
       const cats = [...new Set(Object.values(latest.current?.pages ?? {}).map(pg => pg.category))]
       const wanted = Object.fromEntries(cats.filter(c => links[c]?.trim()).map(c => [c, links[c].trim()]))
@@ -64,7 +67,7 @@ export function ReviewScreen({ run, report, onNext }: Props) {
   }, [run, boardsTry])  // eslint-disable-line react-hooks/exhaustive-deps
   // After a decision the guesses may change; look again once things have settled.
   useEffect(() => {
-    if (!boards?.available) return
+    if (!boards) return
     const t = window.setTimeout(refreshBoards, 700)
     return () => window.clearTimeout(t)
   }, [review])  // eslint-disable-line react-hooks/exhaustive-deps
@@ -79,14 +82,14 @@ export function ReviewScreen({ run, report, onNext }: Props) {
     image.fetchPriority = 'high'
     image.src = imageUrl(run, 'page', key, 1400)
   }, [run, key, sheet?.id, sheet?.empty])
-  const needing = useMemo(() => (review ? order.filter(k => pageNeedsUser(review, k)) : []), [review, order])
+  const needing = useMemo(() => (review ? order.filter(k => pageNeedsUser(review, k, boards)) : []), [review, order, boards])
 
   // Fetch a few likely destinations after the selected image has had a head
   // start. Sequential, low-priority preloads avoid flooding the thumbnail queue.
   useEffect(() => {
     if (!review || !key) return
     let cancelled = false
-    const pending = review.order.find(k => k !== key && pageNeedsUser(review, k))
+    const pending = review.order.find(k => k !== key && pageNeedsUser(review, k, boardsRef.current))
     const targets = [...new Set([order[current + 1], order[current - 1], pending].filter((k): k is string => !!k))]
     const timer = window.setTimeout(async () => {
       for (const target of targets) {
@@ -124,10 +127,11 @@ export function ReviewScreen({ run, report, onNext }: Props) {
   const advance = () => {
     const r = latest.current
     if (!autoAdvance || !r || !key) return
-    const left = sheetsOnPage(r, key).find(s => (!s.reviewed || s.continuation_review) && !s.empty)
+    const b = boardsRef.current
+    const left = sheetsOnPage(r, key).find(s => ((!s.reviewed || s.continuation_review) && !s.empty) || boardNeedsUser(b, s))
     if (left) { setSheetId(left.id); return }
-    if (pageNeedsUser(r, key)) return            // e.g. the page still needs its "is that every sheet?" answer
-    const pending = r.order.filter(k => pageNeedsUser(r, k))
+    if (pageNeedsUser(r, key, b)) return            // e.g. the page still needs its "is that every sheet?" answer
+    const pending = r.order.filter(k => pageNeedsUser(r, k, b))
     const target = pending.find(k => r.order.indexOf(k) > r.order.indexOf(key)) ?? pending[0]
     if (target) goTo(r.order.indexOf(target))
   }
@@ -142,7 +146,7 @@ export function ReviewScreen({ run, report, onNext }: Props) {
     }
     advance()
   }
-  const pageDone = !!review && !!key && !pageNeedsUser(review, key)
+  const pageDone = !!review && !!key && !pageNeedsUser(review, key, boards)
   /** The big button: accept this sheet (and the page, if it was the last one). On a finished page it just moves on. */
   const approve = () => {
     if (!sheet || sheet.empty || !key) return
@@ -158,10 +162,13 @@ export function ReviewScreen({ run, report, onNext }: Props) {
     settle()
   }
   const confirmPage = () => { if (!key) return; edit(r => ({ ...r, inventory: { ...r.inventory, [key]: true } }), () => api.confirmPage(run, key)); advance() }
-  const setBoardNumber = (s: Sheet) => {
-    const n = Number(board)
+  const setBoardNumber = (s: Sheet, typed: string | number = board) => {
+    const n = Number(typed)
     if (!Number.isInteger(n) || n < 1) { report('Enter the printed board number as a whole number, 1 or more.'); return }
     edit(patchSheet(s.id, { board_pin: n, reviewed: true }), () => api.board(run, s.id, n))
+    // The person has now checked this board number; the board reader's question is answered until the boards are read again.
+    const b = boardsRef.current
+    if (b?.sheets[s.id]) setBoards({ ...b, sheets: { ...b.sheets, [s.id]: { ...b.sheets[s.id], board: n, confirmed: true, check: 'confirmed' } } })
     setBoard('')
     settle()
   }
@@ -314,6 +321,7 @@ export function ReviewScreen({ run, report, onNext }: Props) {
         {!tool && (
           <ActionBar sheets={sheets} sheet={sheet} onSelect={setSheetId} onToggle={name => sheet && toggle(sheet, name)} onApprove={approve} pageDone={pageDone}
             board={board} setBoard={setBoard} boardInput={boardInput} onBoard={() => sheet && setBoardNumber(sheet)}
+            entry={sheet ? boards?.sheets[sheet.id] : undefined} onConfirmBoard={n => sheet && setBoardNumber(sheet, n)}
             onAdd={sheetMissed} onNext={nextNeeding} remaining={needing.length}
             autoAdvance={autoAdvance} setAutoAdvance={v => { setAutoAdvance(v); try { localStorage.setItem('sso-advance', v ? 'on' : 'off') } catch { /* private window */ } }} />
         )}
@@ -390,6 +398,7 @@ function SheetCard(p: { sheet: Sheet; index: number; active: boolean; onSelect: 
 function ActionBar(p: {
   sheets: Sheet[]; sheet: Sheet | undefined; onSelect: (id: string) => void; onToggle: (n: 'single' | 'continuation') => void
   onApprove: () => void; pageDone: boolean; board: string; setBoard: (v: string) => void; boardInput: React.RefObject<HTMLInputElement>; onBoard: () => void
+  entry?: BoardEntry; onConfirmBoard: (n: number) => void
   onAdd: () => void; onNext: () => void; remaining: number; autoAdvance: boolean; setAutoAdvance: (v: boolean) => void
 }) {
   const real = p.sheets.filter(s => !s.empty)
@@ -435,10 +444,37 @@ function ActionBar(p: {
           <button className="btn" onClick={p.onBoard} disabled={!p.board.trim()}>Set</button>
         </div>
       )}
+      {s && !s.empty && <ReadingBar entry={p.entry} onConfirm={p.onConfirmBoard} />}
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={p.autoAdvance} onChange={e => p.setAutoAdvance(e.target.checked)} /> Go to the next one that needs checking automatically</label>
         <button className="btn" onClick={p.onNext} disabled={!p.remaining} title="Alt+N">{p.remaining ? `Next to check (${p.remaining} left) →` : 'Nothing left to check'}</button>
       </div>
+    </div>
+  )
+}
+
+/** What the board reader read in this sheet's board cell, next to the board the app expects. It never changes a number itself. */
+function ReadingBar({ entry, onConfirm }: { entry?: BoardEntry; onConfirm: (n: number) => void }) {
+  if (!entry?.reading || !entry.check) return null
+  const r = entry.reading
+  const expected = entry.board
+  const said: Record<string, string> = {
+    agrees: `matches the expected board ${expected}.`,
+    differs: `but the app expects board ${expected} here. Look at the cell: type the right number, or keep ${expected}.`,
+    unsure: `The app expects board ${expected}. Look at the cell and confirm the board.`,
+    unread: `The app expects board ${expected}. Look at the cell and confirm the board.`,
+    no_expected: 'add the pairings to compare it with the expected board.',
+    confirmed: expected != null && r.value != null && r.value !== expected ? `You confirmed board ${expected}.` : 'You confirmed this board.',
+  }
+  return (
+    <div className={`readingbar check-${entry.check}`} role="status" aria-label="Board number read from the cell">
+      <span><strong>Board reader:</strong> {readingText(r)}{entry.check === 'unsure' || entry.check === 'unread' ? '.' : ','} {said[entry.check]}</span>
+      {expected != null && (entry.check === 'differs' || entry.check === 'unsure' || entry.check === 'unread') && (
+        <button className="btn" onClick={() => onConfirm(expected)} title="The cell shows the expected number; confirm it">Board {expected} is right</button>
+      )}
+      {r.value != null && r.value !== expected && (entry.check === 'differs' || entry.check === 'unsure') && (
+        <button className="btn" onClick={() => onConfirm(r.value!)} title="Use the number the reader found; later sheets are renumbered from it">Use {r.value}</button>
+      )}
     </div>
   )
 }

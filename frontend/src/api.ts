@@ -24,8 +24,12 @@ export type Pdf = {
 export type BoardGuess = {
   available: boolean
   scopes: { category: string; round: number; pdf: string; source: string; expected: number; detected: number; grouping: string }[]
-  sheets: Record<string, { board: number | null; confirmed: boolean; status?: string }>
+  sheets: Record<string, BoardEntry>
 }
+/** The board number read from the sheet's cell. `sure` means the reader trusts every digit (see src/board_readings.py). */
+export type BoardReading = { text: string; value: number | null; confidence: number; sure: boolean }
+export type BoardCheck = 'confirmed' | 'no_expected' | 'agrees' | 'differs' | 'unsure' | 'unread'
+export type BoardEntry = { board: number | null; confirmed: boolean; status?: string | null; reading?: BoardReading; check?: BoardCheck }
 export type PresetInfo = { id: string; name: string; engine: string; builtin: boolean; total_moves: number; legacy_format: string; revision: number; board_location: string }
 export type WizardSpec = {
   id: string; name: string; table: number[][]; paper: number[][]; rows: number; blocks: number; header_separators: number
@@ -99,6 +103,7 @@ export const api = {
   wizardTables: (sid: string, turns: number) => post<{ quads: number[][][] }>(`/api/wizard/${sid}/tables`, { turns }),
   wizardAnalyze: (sid: string, turns: number, table: number[][]) => post<{ rows: number | null; blocks: number | null; header_separators: number | null; start_fraction: number | null; confidence: number }>(`/api/wizard/${sid}/analyze`, { turns, table }),
   wizardDraft: (sid: string, turns: number, spec: WizardSpec) => post<{ orientation_scores: number[] | null; template: string | null; preset: { grid: { total_moves: number } } }>(`/api/wizard/${sid}/draft`, { turns, spec }),
+  wizardFindBoard: (sid: string, turns: number, spec: WizardSpec, pdf: string, page: number) => post<BoardFound>(`/api/wizard/${sid}/find-board`, { turns, spec, pdf, page }),
   wizardTest: (sid: string, turns: number, spec: WizardSpec, pdf: string, pages: number[]) => post<TestResult>(`/api/wizard/${sid}/test`, { turns, spec, pdf, pages }),
   wizardSave: (sid: string, turns: number, spec: WizardSpec) => post<{ id: string; name: string; total_moves: number }>(`/api/wizard/${sid}/save`, { turns, spec }),
   match: (path: string) => post<{ status: 'auto' | 'choose' | 'none'; preset_id: string | null; candidates: { preset_id: string; score: number }[] }>('/api/inputs/match', { path }),
@@ -127,6 +132,23 @@ export const pagesInScope = (review: Review, key: string) => {
   return review.order.filter(k => review.pages[k]?.category === p?.category && review.pages[k]?.round === p?.round)
 }
 
+/** The board-number box the wizard found by itself, in pixels of the upright sample page. */
+export type BoardFound = { found: false; sheets: number } | {
+  found: true; sure: boolean; box: [number, number, number, number]; location: 'header_region' | 'table_cell'
+  values: number[]; sheets: number; boxes: number; score: number
+}
+
+/** What the wizard says about the box it found. */
+export function boardFoundText(f: BoardFound): string {
+  if (!f.found) return f.sheets < 6
+    ? `Only ${f.sheets} sheet${f.sheets === 1 ? '' : 's'} found on these pages; at least 6 are needed to find the box. Draw it yourself.`
+    : `No printed box held board numbers on the ${f.sheets} sheets read. Draw the box yourself.`
+  const shown = f.values.slice(0, 8).join(', ') + (f.values.length > 8 ? ', …' : '')
+  return f.sure
+    ? `Found by itself: in this box the reader read ${shown} on ${f.values.length} of ${f.sheets} sheets. Check it on the sheet; draw another box if it is wrong.`
+    : `Not sure: the best box read ${shown} on ${f.values.length} of ${f.sheets} sheets, and other boxes came close. Check it, or draw the box yourself.`
+}
+
 export const wizardImageUrl = (sid: string, turns: number, stamp: number) =>
   `/api/wizard/${sid}/image?turns=${turns}&w=1400&_=${stamp}${token ? `&token=${encodeURIComponent(token)}` : ''}`
 
@@ -140,16 +162,26 @@ export const sheetVersion = (s: { corners?: number[][]; edited?: boolean; board_
 export const sheetsOnPage = (review: Review, key: string) =>
   Object.values(review.sheets).filter(s => s.page === key).sort((a, b) => a.position - b.position)
 
-/** A page needs the user when any of its real sheets is unreviewed or its inventory is unconfirmed. */
-export const pageNeedsUser = (review: Review, key: string) =>
-  sheetsOnPage(review, key).some(s => (!s.reviewed || !!s.continuation_review) && !s.empty) || review.inventory[key] === false
+/** The reading of a sheet's board cell is not sure, or is not the board the app expects, and the person has not confirmed the board yet. */
+export const boardNeedsUser = (boards: BoardGuess | null | undefined, s: Sheet) => {
+  const check = boards?.sheets[s.id]?.check
+  return !s.empty && (check === 'differs' || check === 'unsure' || check === 'unread')
+}
+
+/** A page needs the user when any of its real sheets is unreviewed or its inventory is unconfirmed, or a board number must be checked. */
+export const pageNeedsUser = (review: Review, key: string, boards?: BoardGuess | null) =>
+  sheetsOnPage(review, key).some(s => ((!s.reviewed || !!s.continuation_review) && !s.empty) || boardNeedsUser(boards, s)) || review.inventory[key] === false
+
+/** In words: what the reader read in the board cell, and how sure it is. */
+export const readingText = (r: BoardReading | undefined) =>
+  !r ? '' : r.value == null ? (r.text ? 'no clear number' : 'nothing written found') : `reads ${r.value}${r.sure ? '' : '?'} · ${Math.round(r.confidence * 100)}% sure`
 
 /** What a page needs, in the order a person cares about: no sheet found (act), needs a decision, all checked. */
 export type PageState = 'missing' | 'needs' | 'ok'
-export const pageState = (review: Review, key: string): PageState => {
+export const pageState = (review: Review, key: string, boards?: BoardGuess | null): PageState => {
   const real = sheetsOnPage(review, key).filter(s => !s.empty)
   if (!real.length && !review.pages[key]?.empty_page) return 'missing'
-  return pageNeedsUser(review, key) ? 'needs' : 'ok'
+  return pageNeedsUser(review, key, boards) ? 'needs' : 'ok'
 }
 
 export const pageLabel = (p: Page) => `${p.category} R${p.round} · page ${p.page_number}`

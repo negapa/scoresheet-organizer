@@ -162,6 +162,13 @@ table.grid input, table.grid select { min-height: 36px; padding: 4px 8px; backgr
 .celllabel { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-height: 28px; padding: 0 6px; font-size: 13px; }
 .boardno { font-weight: 600; font-style: italic; color: var(--muted); white-space: nowrap; }
 .boardno.sure { font-style: normal; color: var(--text); }
+.reading { font-size: 12px; white-space: nowrap; padding: 0 5px; border-radius: 6px; color: var(--muted); background: var(--surface-2); }
+.reading.check-agrees { color: var(--ok); background: var(--ok-bg); }
+.reading.check-differs { color: var(--bad); background: var(--bad-bg); font-weight: 700; }
+.reading.check-unsure, .reading.check-unread { color: var(--warn); background: var(--warn-bg); }
+.readingbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 6px 10px; border-radius: var(--radius); background: var(--surface-2); }
+.readingbar.check-differs { background: var(--bad-bg); } .readingbar.check-unsure, .readingbar.check-unread { background: var(--warn-bg); }
+.readingbar.check-agrees { background: var(--ok-bg); }
 .tag { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; border-radius: 50%; font-size: 13px; font-weight: 700; background: var(--surface-2); color: var(--muted); }
 .tag.tone-ok { background: var(--ok-bg); color: var(--ok); } .tag.tone-needs { background: var(--warn-bg); color: var(--warn); }
 .tag.tone-continuation { background: var(--info-bg); color: var(--info); } .tag.tone-single { background: var(--single-bg); color: var(--single); }

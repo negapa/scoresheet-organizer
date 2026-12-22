@@ -542,15 +542,18 @@ def create_app(data_dir=None, runs_dir=None, token=None, user_presets=None):
 
     @app.get('/api/runs/{run_id}/boards', dependencies=[api])
     def board_guesses(run_id: str):
-        """Guessed board number of every sheet and expected-versus-found boards per PDF (needs the pairings)."""
+        """Guessed board number of every sheet and expected-versus-found boards per PDF (needs the pairings), and the
+        board number read from each sheet's cell with how it compares (see board_readings)."""
         from ..board_guess import board_overview
+        from ..board_readings import add_readings
         folder = run_dir(run_id)
-        if not (folder / 'desktop_pairings.json').is_file():
-            return {'available': False, 'scopes': [], 'sheets': {}}
         model, lock = review(run_id)
+        if not (folder / 'desktop_pairings.json').is_file():
+            with lock:
+                return jsonable(add_readings(model, {'available': False, 'scopes': [], 'sheets': {}}))
         pairings = resolve_pairings(folder)
         with lock:
-            return jsonable(board_overview(model, pairings))
+            return jsonable(add_readings(model, board_overview(model, pairings)))
 
     @app.post('/api/runs/{run_id}/reorder', dependencies=[api])
     def do_reorder(run_id: str, body: Reorder):
@@ -618,21 +621,18 @@ def create_app(data_dir=None, runs_dir=None, token=None, user_presets=None):
                     # A crop edit can arrive between the two lock sections;
                     # cache these immutable snapshot pixels by geometry, not id.
                     pixel_key = json.dumps([key, (sheet or {}).get('corners'), (sheet or {}).get('edited')])
-                    rgb = model.page_image(key) if kind == 'page' else model.sheet_display_image(sheet, cache_key=pixel_key) if kind == 'sheet' else model.sheet_image(sheet, cache_key=pixel_key)
                     if kind == 'board':
                         # Only the board-number cell: the box the sheet type says it is in (the user can have adjusted it).
+                        # The board reader reads the same pixels.
+                        from ..board_readings import board_cell
                         x0, y0, x1, y1 = (int(v) for v in sheet['board_bbox'])
-                        canonical = rgb
-                        rgb = canonical[max(0, y0):y1, max(0, x0):x1]
-                        if rgb.size == 0:
+                        if x1 <= max(0, x0) or y1 <= max(0, y0):
                             raise HTTPException(404, 'This sheet has no board-number area.')
-                        if rgb.mean() > 250 and rgb.std() < 3:
-                            from ..filled_headers import recover_blank_board_cell
-                            box = recover_blank_board_cell(canonical, sheet['board_bbox']) if sheet.get('form_format') == 'rcf' else None
-                            if box is None:
-                                raise HTTPException(422, 'Board-number area is blank. Open the full scan and adjust its position.')
-                            x0,y0,x1,y1 = box
-                            rgb = canonical[y0:y1,x0:x1]
+                        rgb = board_cell(model, sheet)
+                        if rgb is None:
+                            raise HTTPException(422, 'Board-number area is blank. Open the full scan and adjust its position.')
+                    else:
+                        rgb = model.page_image(key) if kind == 'page' else model.sheet_display_image(sheet, cache_key=pixel_key)
             # Resizing, encoding and disk writes use immutable pixel data and
             # can run concurrently with the next page request or a marking.
             height = max(1, round(rgb.shape[0] * w / rgb.shape[1]))
