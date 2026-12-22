@@ -213,13 +213,37 @@ def run_detection_on_pages(images, profile, grid):
     return out
 
 
-def find_board_box(images, profile, spec):
-    """Find the board-number box by itself on the sheets of some pages (see board_reader.find_cell).
+def combine_board_finds(cell, spot):
+    """Put the printed-box finder and the written-number finder together (see board_reader.find_cell, find_spot).
 
-    Returns None when too few sheets were found or no box looks like it holds board numbers; otherwise the finder's
-    answer with the box in pixels of the upright sample image (as a drawn box) and where it is (header or table).
+    Both found the same place: it is sure. They point at different places: not sure, the printed box is shown.
+    Only one found something: its answer stands, but a place found only from written numbers is never called sure
+    (on held-out ASCC PDFs it found the wrong place in 3 of 3). Returns the find with 'method' and 'agree', or None.
+    """
+    from .board_reader.find_spot import same_place
+    if cell and spot and same_place(cell['box'], spot['box']):
+        return {**cell, 'sure': True, 'method': 'both', 'agree': True, 'spot_values': spot['values']}
+    if cell and spot and spot['sure'] and (cell['sure'] or spot['score'] >= cell['score']):
+        if cell['sure']:
+            return {**cell, 'sure': False, 'method': 'box', 'agree': False, 'spot_values': spot['values']}
+        return {**spot, 'sure': False, 'method': 'written', 'agree': False}
+    if cell and (cell['sure'] or not spot or cell['score'] >= spot['score']):
+        return {**cell, 'method': 'box', 'agree': None}
+    if spot:
+        return {**spot, 'sure': False, 'method': 'written', 'agree': None}
+    return None
+
+
+def find_board_box(images, profile, spec):
+    """Find the board-number box by itself on the sheets of some pages.
+
+    Two finders run: one reads every printed box above the moves (board_reader.find_cell), the other reads every
+    handwritten number there, box or no box (board_reader.find_spot). See combine_board_finds. Returns
+    {'found': False, 'sheets': n} when nothing fits; otherwise the answer with the box in pixels of the upright sample
+    image (as a drawn box) and where it is (header or table).
     """
     from .board_reader.find_cell import MIN_SHEETS, find_board_cell
+    from .board_reader.find_spot import find_board_spot
     grays = []
     for _, image in images:
         try:
@@ -229,12 +253,15 @@ def find_board_box(images, profile, spec):
         grays.extend(cv2.cvtColor(s.normalized, cv2.COLOR_RGB2GRAY) for s in result.sheets)
     table = np.float32(profile.normalized_table)
     first_row = float(table[0][1] + (table[3][1] - table[0][1]) * float(spec['start_fraction']))
-    found = find_board_cell(grays, first_row) if len(grays) >= MIN_SHEETS else None
+    found = None
+    if len(grays) >= MIN_SHEETS:
+        found = combine_board_finds(find_board_cell(grays, first_row), find_board_spot(grays, first_row))
     if found is None:
         return {'found': False, 'sheets': len(grays)}
     x0, y0, x1, y1 = found['box']
     units = (np.float32([[x0, y0], [x1, y1]]) - table[0]) / (table[2] - table[0])     # canonical sheet -> table units
     corners = cv2.perspectiveTransform(units.reshape(-1, 1, 2), _homography(spec['table'])).reshape(-1, 2)
     inside = bool(units.min() >= -0.01 and units.max() <= 1.01)
+    found.pop('boxes', None)
     return {**found, 'found': True, 'location': 'table_cell' if inside else 'header_region',
             'box': [float(min(corners[:, 0])), float(min(corners[:, 1])), float(max(corners[:, 0])), float(max(corners[:, 1]))]}

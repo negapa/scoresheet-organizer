@@ -6,8 +6,8 @@ readings look like board numbers:
 
 - the reader is sure of a number from 1 to 999 on many sheets;
 - the number is not the same on most sheets (that is the round, or a result);
-- from one sheet to the next it stays or goes up a little (sheets are usually scanned in board order, two sheets
-  per game).
+- from one sheet to the next it stays the same or changes a little, all up or all down (sheets are scanned in board
+  order or in the opposite order, two sheets per game).
 
 The rule (MIN_SCORE, LEAD) was chosen on WACC 2026 PDFs of O2000 R3 and W2000 R2/R3 only. The wizard always shows
 the box it found; the person checks it and can draw another one.
@@ -65,7 +65,9 @@ def score(found):
     common = max(values.count(v) for v in set(values)) / len(values)
     if common > MOST_COMMON:
         return 0.0, values
-    steps = float(np.mean([0 <= b - a <= 3 for a, b in zip(values, values[1:])]))
+    pairs = list(zip(values, values[1:]))
+    # Sheets are scanned in board order, or in the opposite order: either way the numbers change by small steps.
+    steps = max(float(np.mean([0 <= b - a <= 3 for a, b in pairs])), float(np.mean([0 <= a - b <= 3 for a, b in pairs])))
     return len(values) / len(found) * (0.5 * steps + 0.5 * (1 - common)), values
 
 

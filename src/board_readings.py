@@ -17,7 +17,10 @@ from .board_reader import board
 from .board_reader.board_cell import printed_marks
 
 CACHE = 'board_readings.json'
-READER_VERSION = 1   # change this when the cleaning of a cell changes, so old readings are made again
+READER_VERSION = 2   # change this when the cleaning of a cell changes, so old readings are made again
+BIG_AREA = (500, 120)   # px: a board area this wide or high is not a box (the number is written somewhere above the
+                        # table, as on the Russian federation form): it is not read, because reading such areas
+                        # failed on held-out ASCC PDFs (board_reader.find_spot). Such sheets get no reading.
 NEEDS_REVIEW = frozenset({'differs', 'unsure', 'unread'})
 _model_ids = {}
 _lock = threading.Lock()
@@ -90,6 +93,9 @@ def readings(model):
                     continue
                 cells[sheet['id']] = None if cell is None else cv2.cvtColor(cell, cv2.COLOR_RGB2GRAY).astype(np.float32)
             grays = [cells[s['id']] for s in groups[name] if cells.get(s['id']) is not None]
+            if grays and (grays[0].shape[1] >= BIG_AREA[0] or grays[0].shape[0] >= BIG_AREA[1]):
+                lost.update(s['id'] for s in groups[name])   # not a box: nothing is read (see BIG_AREA)
+                continue
             marks = printed_marks(grays)
             for sheet in groups[name]:
                 if sheet['id'] in missing and sheet['id'] not in lost:

@@ -135,7 +135,9 @@ export const pagesInScope = (review: Review, key: string) => {
 /** The board-number box the wizard found by itself, in pixels of the upright sample page. */
 export type BoardFound = { found: false; sheets: number } | {
   found: true; sure: boolean; box: [number, number, number, number]; location: 'header_region' | 'table_cell'
-  values: number[]; sheets: number; boxes: number; score: number
+  values: number[]; sheets: number; score: number
+  /** box: a printed box held the numbers; written: numbers written outside any box; both: the two finders agree */
+  method: 'box' | 'written' | 'both'; agree: boolean | null
 }
 
 /** What the wizard says about the box it found. */
@@ -144,9 +146,12 @@ export function boardFoundText(f: BoardFound): string {
     ? `Only ${f.sheets} sheet${f.sheets === 1 ? '' : 's'} found on these pages; at least 6 are needed to find the box. Draw it yourself.`
     : `No printed box held board numbers on the ${f.sheets} sheets read. Draw the box yourself.`
   const shown = f.values.slice(0, 8).join(', ') + (f.values.length > 8 ? ', …' : '')
+  const where = f.method === 'written' ? 'No printed box held them: the numbers are written here, outside any box.'
+    : f.method === 'both' ? 'The numbers written on the sheets point at the same box.' : ''
+  if (f.agree === false) return `Not sure: this printed box read ${shown} on ${f.values.length} of ${f.sheets} sheets, but the numbers written elsewhere on the sheets point at another place. Check it, or draw the box yourself.`
   return f.sure
-    ? `Found by itself: in this box the reader read ${shown} on ${f.values.length} of ${f.sheets} sheets. Check it on the sheet; draw another box if it is wrong.`
-    : `Not sure: the best box read ${shown} on ${f.values.length} of ${f.sheets} sheets, and other boxes came close. Check it, or draw the box yourself.`
+    ? `Found by itself: here the reader read ${shown} on ${f.values.length} of ${f.sheets} sheets. ${where} Check it on the sheet; draw another box if it is wrong.`.replace('  ', ' ')
+    : `Not sure: the best place read ${shown} on ${f.values.length} of ${f.sheets} sheets, and other places came close. Check it, or draw the box yourself.`
 }
 
 export const wizardImageUrl = (sid: string, turns: number, stamp: number) =>
