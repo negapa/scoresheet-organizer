@@ -19,7 +19,9 @@ no code changes needed. What it learns is stored as a **sheet preset** (a small 
    next ones (up to 12 pages; it needs at least 6 sheets), reads the handwriting in every printed box above the moves,
    and picks the box whose numbers look like board numbers. It shows the box and what it read there, and says
    "not sure" when another box came close. Check it; if it is wrong, say whether the number is above the table or
-   inside a table cell and draw a box around it. Sheets without a printed box for the board number always need a drawn box.
+   inside a table cell and draw a box around it. A second search reads every handwritten number above the moves, also
+   outside any box; when both searches point at the same box it is called sure, when they disagree "not sure". A place
+   found only from written numbers is shown but never called sure, and it is often wrong: check it, or draw the area.
 6. **Test and save:** run the test on other pages of the same PDF. Every sheet must be found upright; the board
    number picture and the move count must look right. Then name it and save.
 

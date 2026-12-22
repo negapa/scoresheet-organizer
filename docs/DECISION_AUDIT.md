@@ -49,3 +49,20 @@ Status key: TESTED = covered by `tests/test_decision_rules.py`; TODO = to examin
   "steps" half of the score. In O1700 R3 the box found reached over two cells (y 231 to 329); why the line between them was not seen is not checked.
 - Covered by `tests/test_find_cell.py` and the wizard-message tests in `frontend/src/api.test.ts`. Tried once in the app
   on WACC W2300 R2: table and board box found by themselves, the test step showed the board number in the box.
+
+## Board numbers written outside a box (2026-12-22)
+
+- `src/board_reader/find_spot.py`: on each sheet the handwritten words above the first move row (taller than 18 px,
+  at least 60 ink pixels, the 4 with the most ink) are read; sure numbers 1 to 999 are kept. A 300 x 120 px window
+  slides over the header; in each, one number per sheet is chosen so that the numbers form the longest run that stays
+  the same (at most 2 sheets apart) or moves 1 to 3 per sheet, all up or all down, at about the same height. The run
+  is scored with `find_cell.score`, which now also accepts numbers going down (scans in reverse board order).
+- `wizard.combine_board_finds`: both finders on the same place = sure; a sure written place elsewhere makes a sure
+  box "not sure"; a place found only from writing is never sure.
+- Chosen on WACC O2000 R3, W2000 R2/R3 and ASCC R3 G7 (the ASCC board numbers of R1 G17 were seen while writing
+  the held-out answers down, before the "going down" change: that PDF is not fully held out).
+- Held-out once (`board-reader-work/finder2/heldout2.py`, outside the repo): see the README table. On ASCC the
+  chosen windows read 9 again and again in G17 (where 91 is written), 1 and 3 in B15, mostly 10 in B7; which writing
+  they held there was not checked, and why it fails on these photos is not proven. Decision: a written-only place is never sure, and board areas wider than 500 or higher than
+  120 px are not read at all (`board_readings.BIG_AREA`, `READER_VERSION` 2 so old readings are made again).
+- The AACC 2026 form: `wizard.find_table_quads` returned the whole photo, so the grid was not found; not looked into.

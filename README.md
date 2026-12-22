@@ -72,7 +72,11 @@ one named file per player and board.
     fraction of the upright sheet. The "Add a new sheet type" wizard learns a new form from one scanned page: it finds
     the table and the board-number box by itself, and the user marks the logo and checks what was found. To find the
     box it reads every printed box above the moves on the sheets of the next pages and keeps the one whose numbers
-    change from sheet to sheet and mostly go up (the round and the date stay the same).
+    change from sheet to sheet and mostly go up (the round and the date stay the same). A second search reads every
+    handwritten number above the moves, also outside any box, for forms where the number is just written at the top;
+    when both point at the same box it is called sure, when they disagree "not sure". A place found only from written
+    numbers is never called sure: on three ASCC 2026 PDFs (Russian federation form, phone photos) it did not find the
+    board numbers, so there the area is drawn by hand and the board number is not read.
 12. **Reading the board number.** A small convolutional network written in NumPy (`src/board_reader`, trained on
     MNIST and UCI pen digits) reads the handwritten number in each sheet's board cell. First the printed marks are
     removed: all board cells of one PDF are lined up with `matchTemplate` and what they share (the label, the box
@@ -124,5 +128,8 @@ How to use the app: [docs/USER_GUIDE.md](docs/USER_GUIDE.md). Adding a sheet typ
   is read, and only to check the order.
 - Whether a sheet is full is measured from the ink in each move row, not from the chess moves. Borderline sheets are left for you.
 - New sheet types must be rectangular, table-anchored forms with equal-length move columns.
+- A board area wider than 500 or higher than 120 px (a number written anywhere at the top instead of in a box) is
+  not read. On the AACC 2026 form (phone photos) the wizard did not find the move table by itself; its corners must be
+  placed by hand.
 - One sheet type per detection run.
 - Undo history lasts for the open review (up to 20 steps).
