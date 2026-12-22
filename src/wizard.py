@@ -211,3 +211,30 @@ def run_detection_on_pages(images, profile, grid):
                            'looks_full': bool(m['looks_full']), 'normalized': s.normalized, 'board': s.normalized[y0:y1, x0:x1]})
         out.append({'page': number, 'sheets': sheets, 'candidates_rejected': len(result.rejected), 'warnings': result.warnings})
     return out
+
+
+def find_board_box(images, profile, spec):
+    """Find the board-number box by itself on the sheets of some pages (see board_reader.find_cell).
+
+    Returns None when too few sheets were found or no box looks like it holds board numbers; otherwise the finder's
+    answer with the box in pixels of the upright sample image (as a drawn box) and where it is (header or table).
+    """
+    from .board_reader.find_cell import MIN_SHEETS, find_board_cell
+    grays = []
+    for _, image in images:
+        try:
+            result = detect_rcf(image, profile)
+        except (ValueError, cv2.error):
+            continue
+        grays.extend(cv2.cvtColor(s.normalized, cv2.COLOR_RGB2GRAY) for s in result.sheets)
+    table = np.float32(profile.normalized_table)
+    first_row = float(table[0][1] + (table[3][1] - table[0][1]) * float(spec['start_fraction']))
+    found = find_board_cell(grays, first_row) if len(grays) >= MIN_SHEETS else None
+    if found is None:
+        return {'found': False, 'sheets': len(grays)}
+    x0, y0, x1, y1 = found['box']
+    units = (np.float32([[x0, y0], [x1, y1]]) - table[0]) / (table[2] - table[0])     # canonical sheet -> table units
+    corners = cv2.perspectiveTransform(units.reshape(-1, 1, 2), _homography(spec['table'])).reshape(-1, 2)
+    inside = bool(units.min() >= -0.01 and units.max() <= 1.01)
+    return {**found, 'found': True, 'location': 'table_cell' if inside else 'header_region',
+            'box': [float(min(corners[:, 0])), float(min(corners[:, 1])), float(max(corners[:, 0])), float(max(corners[:, 1]))]}

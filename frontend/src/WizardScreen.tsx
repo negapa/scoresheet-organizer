@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, wizardImageUrl, type PresetInfo, type TestResult, type WizardSpec } from './api'
+import { api, boardFoundText, wizardImageUrl, type PresetInfo, type TestResult, type WizardSpec } from './api'
 import { Annotator, bilinear, orderQuad, poly, type Pt, type Rect } from './Annotator'
 import { useAction } from './ui'
 
@@ -78,6 +78,7 @@ function Wizard({ report, onDone, onCancel }: { report: (m: string) => void; onD
   // step 4
   const [boardAt, setBoardAt] = useState<'header_region' | 'table_cell'>('header_region')
   const [board, setBoard] = useState<Rect | null>(null)
+  const [boardNote, setBoardNote] = useState<{ text: string; ok: boolean } | null>(null)
   // step 5
   const [pages, setPages] = useState('1,2,3')
   const [result, setResult] = useState<TestResult | null>(null)
@@ -96,7 +97,7 @@ function Wizard({ report, onDone, onCancel }: { report: (m: string) => void; onD
 
   const loadSampleNow = async (path: string, pageNumber: number) => {
     const s = await api.wizardSample(path, pageNumber)
-    setSample(s); setTurns(0); setTable(null); setCandidates([]); setLogo(null); setBoard(null); setScores(null); setResult(null)
+    setSample(s); setTurns(0); setTable(null); setCandidates([]); setLogo(null); setBoard(null); setBoardNote(null); setScores(null); setResult(null)
   }
   const loadSample = () => run(() => loadSampleNow(pdf.trim(), page))
 
@@ -114,11 +115,25 @@ function Wizard({ report, onDone, onCancel }: { report: (m: string) => void; onD
   const findTable = () => run(async () => {
     const { quads } = await api.wizardTables(sample!.id, turns)
     setCandidates(quads as Pt[][])
-    if (quads.length === 1) await chooseTable(quads[0] as Pt[])
-    else if (!quads.length) report('No table found. Click its four corners instead.')
+    if (!quads.length) { report('No table found. Click its four corners instead.'); return }
+    // Several tables (two sheets on a page): take the largest; the others stay clickable.
+    const area = (q: number[][]) => Math.abs(q.reduce((a, p, i) => a + p[0] * q[(i + 1) % q.length][1] - q[(i + 1) % q.length][0] * p[1], 0)) / 2
+    await chooseTable([...quads].sort((a, b) => area(b) - area(a))[0] as Pt[])
   })
+  const findBoard = () => run(async () => {
+    const f = await api.wizardFindBoard(sample!.id, turns, { ...spec(), board_box: null }, pdf.trim(), page)
+    setBoardNote({ text: boardFoundText(f), ok: f.found && f.sure })
+    if (f.found) { setBoardAt(f.location); setBoard(f.box) }
+  })
+  // The table and the board box are looked for as soon as their step opens; the person checks and can redo them.
+  useEffect(() => {
+    if (busy || !sample) return
+    if (step === 1 && !table && !drawTable && !candidates.length) findTable()
+    if (step === 3 && !board && !boardNote) findBoard()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step])
   const chooseTable = async (q: Pt[]) => {
-    setTable(q); setDrawTable(false); setLogo(null); setBoard(null); setScores(null)
+    setTable(q); setDrawTable(false); setLogo(null); setBoard(null); setBoardNote(null); setScores(null)
     try {
       const g = await api.wizardAnalyze(sample!.id, turns, q)
       if (g.rows) {
@@ -213,7 +228,12 @@ function Wizard({ report, onDone, onCancel }: { report: (m: string) => void; onD
               <label><input type="radio" checked={boardAt === 'header_region'} onChange={() => setBoardAt('header_region')} /> Above or beside the table</label>
               <label><input type="radio" checked={boardAt === 'table_cell'} onChange={() => setBoardAt('table_cell')} /> In a cell of the table</label>
             </div>
-            <p>Draw a box around where the number is written. Make it a little bigger than the number.</p>
+            <div className="row">
+              <button className="btn primary" disabled={busy} onClick={findBoard}>Find it automatically</button>
+              {busy && <span className="hint" style={{ margin: 0 }}>Reading the boxes on the next pages…</span>}
+            </div>
+            {boardNote && <div className={`banner ${boardNote.ok ? 'ok' : ''}`}>{boardNote.text}</div>}
+            <p>Or draw a box around where the number is written. Make it a little bigger than the number.</p>
           </>
         )}
         {step === 4 && (
@@ -233,7 +253,7 @@ function Wizard({ report, onDone, onCancel }: { report: (m: string) => void; onD
             src={imgSrc} width={natW} height={natH} resetKey={`${step}-${turns}-${drawTable}`}
             mode={step === 1 && drawTable ? 'quad' : step === 2 && useLogo ? 'rect' : step === 3 ? 'rect' : 'none'}
             onQuad={q => chooseTable(orderQuad(q))}
-            onRect={r => (step === 2 ? checkOrientation(r) : setBoard(r))}>
+            onRect={r => (step === 2 ? checkOrientation(r) : (setBoard(r), setBoardNote(null)))}>
             {step === 1 && candidates.map((q, i) => (
               <polygon key={i} points={poly(q)} fill="rgba(31,95,209,.12)" stroke="#1f5fd1" strokeWidth={natW / 300}
                 style={{ cursor: 'pointer' }} onPointerDown={e => { e.stopPropagation(); chooseTable(q) }} />

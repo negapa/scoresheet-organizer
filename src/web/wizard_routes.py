@@ -15,7 +15,7 @@ from ..pdf_io import render_pdf
 from ..presets import get_preset
 from ..presets.io import save_user_preset
 from ..rcf_detection import RCFProfile
-from ..wizard import (analyze_table, build_preset, draft_preset, find_table_quads, orientation_scores,
+from ..wizard import (analyze_table, build_preset, draft_preset, find_board_box, find_table_quads, orientation_scores,
                       rotate, run_detection_on_pages)
 
 MAX_TEST_PAGES = 12
@@ -97,6 +97,18 @@ def register(app, root, guard, user_presets):
         return {'preset': data, 'orientation_scores': scores,
                 'template': _b64(cv2.cvtColor(cv2.imread(str(preset.directory / 'template.png')), cv2.COLOR_BGR2RGB), 160)
                 if scores is not None else None}
+
+    @app.post('/api/wizard/{sid}/find-board', dependencies=[guard])
+    def find_board(sid: str, body: dict):
+        """The board-number box found by itself on the sample page and the pages after it."""
+        _, _, _, preset = build(sid, body)
+        pdf, page = Path(str(body['pdf']).strip('"')), int(body.get('page', 1))
+        with pymupdf.open(pdf) as doc:
+            count = len(doc)
+        last = min(count, page + MAX_TEST_PAGES - 1)
+        pages = list(range(max(1, last - MAX_TEST_PAGES + 1), last + 1))
+        images = [(r.page_number, r.image) for r in render_pdf(pdf, dpi=150, pages=pages)]
+        return find_board_box(images, RCFProfile.from_preset(preset), body['spec'])
 
     @app.post('/api/wizard/{sid}/test', dependencies=[guard])
     def test(sid: str, body: dict):
